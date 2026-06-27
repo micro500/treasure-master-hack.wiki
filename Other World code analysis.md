@@ -739,6 +739,7 @@ Ram address `$003F` is a possible location for this guard flag. This address is 
 A few encodings to do this (which end up at 16 bytes):
 
 **Carnival-style `CPX` guard** 
+
 `LDX #$05` doubles as the teleporter slot and the guard marker, mirroring the Carnival prefix exactly:
 ```asm
 $06E5  LDX #$05             ; slot 5 / guard value
@@ -752,6 +753,7 @@ $06F2  JMP $0:80B4          ; teleport_trigger slot 5
 As long as the guard address is not `$05` this logic will work, which is the case for address `$3F`.
 
 **Sign-test guard** 
+
 Exploits bit 7 of `$3F` being set on entry, and marks "done" by clearing bit 7:
 ```asm
 $06E5  BIT $3F              ; test bit7 of guard
@@ -765,6 +767,7 @@ $06F2  JMP $0:80B4          ; teleport_trigger slot 5
 The mark-done op is interchangeable: `LSR` or `INC` both clear bit 7 in 2 bytes (swap `BIT` for `LDA` if using `INC`).
 
 **Load/test-zero guard**
+
 `A = 0` feeds both the guard-mark and the flag-clear:
 ```asm
 $06E5  LDA $3F              ; $FF on entry (nonzero)
