@@ -1,4 +1,3 @@
-# Overview
 The password entered at the start of the game is used as a decryption key for two encrypted blocks of data, one for each bonus world. These blocks are assembly code which is critical to making that bonus world function correctly. Since the encryption is a one-time pad it is impossible to know the plaintext without the encryption key. However, the game provides a fair amount of information about what could be in the block, including knowing it has to be (at least partially) 6502 assembly, as well as some hints about how it would be used and what it would need to do.
 
 This document describes findings that relate to the Other World block and a proposal of what the assembly code possibly contains. **This is not the definite encrypted code**, just a best guess based on the evidence in the game.
@@ -87,6 +86,7 @@ $0:8061  JSR $80AF              ; per-frame: run the current map's handler
 $0:80AF  JMP ($006A)            ; -> the handler pointer installed above
 ```
 Through normal gameplay it is found that maps `$14` - `$1A` are never accessed, even with the known password which unlocks the Carnival world. When viewed together these maps form a seemingly cohesive world which is assumed to be the locked Other World.
+
 ![other_world_map_ids.png](images/other_world_map_ids.png)
 
 Most entries in the handler table point at fixed addresses in PRG0 (eg. `$0:86A6`, etc.). The interesting entries are the ones that point into RAM, specifically in the range of the decrypted data. Maps `$2B` - `$2D` use this pattern, and so do maps `$14` - `$1A`, again reinforcing that those maps are meant to be handled via decrypted assembly.
@@ -104,6 +104,7 @@ Most entries in the handler table point at fixed addresses in PRG0 (eg. `$0:86A6
 | `$2B` | `$06D0`        | +`$2B`       | carnival |                                               |
 | `$2C` | `$06D8`        | +`$33`       | carnival |                                               |
 | `$2D` | `$06E3`        | +`$3E`       | carnival |                                               |
+
 Note: The table entry for `$2A` points to the decryption function, but this gets overridden later. On first pass the map load routine (`$5:9A9A`) installs the decryption function address as the map handler. This causes the decryptor to run on the next frame, and one of the actions in that code is to overwrite the handler to `$06A5`. If checksum result is valid the code then does `JMP $06A5`. The Carnival code then resets address `$3F` to `$00` as one of its first actions. This leaves the map handler as `$06A5` for the rest of the time the player is on map `$2A`.
 
 Any time later that the player leaves and returns to map `$2A` the map load routine hits a **special case** which specifically looks for map `$2A`. This code path checks `$3F` bit 7 and, when that bit is clear, overwrites the handler address with a hardcoded `$06A5`.
@@ -168,6 +169,7 @@ The game has a function (`$0:8595`) that is used by when exiting worlds 1-5 to s
 | 5    | `$16`             | `$00`           | `$28`              | `$A8`              |
 | 6    | `$2A`             | `$00`           | `$20`              | `$A8`              |
 | 7    | `$20`             | `$00`           | `$28`              | `$A8`              |
+
 - Slots 2, 3, 4, 6, and 7 are seen in the game code.
 - Slot 0 is not used because world 1 boots through a special direct game initialization rather than a preset.
 - Slot 1 is interesting because map `$05` is a part of world 1. The spawn point listed doesn't seem to be in a logical place (with the player slightly in the floor). The purpose of this slot is unknown, maybe an old world layout that changed during development, but this slot doesn't seem relevant for the Other World.
@@ -249,9 +251,11 @@ The seven tables are:
 | 4    | `$15`    | `$0F`       | `$03`                | `$80` | `$A8` |                |
 | 5    | `$1A`    | `$20`       | `$00`                | `$20` | `$A8` |                |
 | 6    | `$FF`    | `$00`       | `$00`                | `$C8` | `$98` | map `$31`      |
+
 Note: slot 6's destination map is `$FF` which triggers a special code path to send the player to the win-screen, not a real map.
 
 Two entries have a destination in the Other World, landing on maps `$15` and `$1A`, and their trigger locations match the teleporter sprite locations. 
+
 ![map_15_scroll_03.png](images/map_15_scroll_03.png)
 
 ![map_1a_pos_20_2f.png](images/map_1a_pos_20_2f.png)
@@ -276,7 +280,9 @@ This fills the 5 byte budget exactly, leaving no room for any other functionalit
 This handler is used on maps `$14`, `$16`, and `$17`. Being a shared handler likely indicates some kind of shared functionality across all 3 maps. This handler is the largest, so it could have separate code paths for each map, but it seems more likely that the developers would have added new entry points for each map instead of having branches in this section.
 
 Assuming the maps need some kind of shared functionality can give some insights into what this handler is doing. Loading into the middle of map `$17` (around the black rectangle, assumed to be a doorway), things seems normal, including enemies moving around. However when you move towards the right you reach a wall you cannot jump over, and an enemy embedded in the wall which does not move. It is possible to get above the enemy and find that you are able to stand on it as if it were a platform. 
+
 ![map_17_platform.png](images/map_17_platform.png)
+
 ### Moving platforms
 This object which is being rendered as an enemy is type `$10` and is the game engine's rideable moving platform type. This object is used on many maps, the heaviest use being maps `$0A` and `$0B` (the section in the space world with many moving platforms, after the car scene). The handler for this object (`$0:8CFF`) latches on to the player and moves them along with the platform.
 
@@ -363,15 +369,19 @@ The table appears to show the three critical values for the zone swap: the posit
 | `$15`          | `$5C`                        | `$0F`     | `$01`      |
 | `$16`          | `$5C`                        | `$0B`     | `$01`      |
 | `$17`          | `$4A`                        | `$0F`     | `$01`      |
+
 Assuming this table is 4 rows x 3 bytes (and not 3 rows x 4 bytes, or some other encoding), this could be related to maps `$14`-`$17`. For map `$17` this is exactly the swap observed above: right slot `$01`. Map `$17` also initially loads in with slot `$0F`, again matching the table. Coarse X position `$4A` is directly between the Other World enemies and the wall. At this position the enemies are usually no longer on screen and the platform has not yet scrolled in, making this a good place to hide the swap without any visual glitch.
+
 ![map_17_pos_4a.png](images/map_17_pos_4a.png)
 
 The left slot values for `$14`,`$15`, and `$16` also match how those maps are initially loaded, and the swap position is also in a logical spot, reinforcing the idea that these entries directly relate to these 4 maps. These maps also render sprites oddly on their right side without the swap.
+
 ![map_14_pos_61.png](images/map_14_pos_61.png)
 
 ![map_15_pos_5C.png](images/map_15_pos_5C.png)
 
 ![map_16_pos_5b.png](images/map_16_pos_5b.png)
+
 Note: Map `$16` is shown here at position `$5B`. Position `$5C` is in the wall (see map `$15` above), so this transition doesn't happen mid-map, instead the context swap happens when the player re-enters the map.
 ### Handler code
 To fix both identified issues the `+$0A` handler would need to swap render slots at the correct time, and also call the actor update function to ensure the platforms move. An option for the code that could do all this is:
@@ -399,8 +409,9 @@ The parameterization in this code is also directly set up to support map `$15`. 
 Note: the suggested code above may not be exactly right since a few of the instructions can be reordered with no change to the logic, like the `LDX`/`LDA` at the beginning and the 2x `STA` at the end. The comparisons can also be reordered by flipping the left/right handling (< vs >). This makes determining the exact encoding difficult, but the code suggested above tries to mimic the conventions in the game code to make it more likely to be correct. 
 
 --- 
-### `+$28` handler - 24 bytes
+## `+$28` Handler - 24 bytes
 This handler is for map `$18`. This map is only 2 screens wide and rather barren, just containing 2 enemies, and no other interactive objects. There is a series of platforms leading towards the top right of the map, and that's it. 
+
 ![map_18_enemies.png](images/map_18_enemies.png)
 
 A few things hint at this map being the intended final map of the world:
@@ -431,6 +442,7 @@ If map `$31` is not used to conclude the Other World, then this world would need
 
 ### Map `$31` warp
 Warping to map `$31` has the same considerations as the `+$00` handler, with the main criteria being to move the player to the map. Simply setting a pending warp with `LDA #B1 / STA $AF` would move the player to that map, but it would keep too many screen rendering details and the map would not load correctly:
+
 ![map_18_31_direct_warp.png](images/map_18_31_direct_warp.png)
 
 The table suggested in the `+$00` handler also does not have a preset entry which would move the player to map `$31`. 
@@ -478,12 +490,17 @@ Three of the 22 slots target Other World maps:
 | `$15` | `$18` | `$1C`              | `$48`       | `$00`    |
 
 Slot `$0C` is the key check on map `$16`:
+
 ![map_16_pos_2f.png](images/map_16_pos_2f.png)
+
 Slot `$12` is the key check on map `$15`:
+
 ![map_15_pos_1f.png](images/map_15_pos_1f.png)
 
 Slot `$15` targets map `$18`, with a position that matches the top platform:
+
 ![map_18_x_1c.png](images/map_18_x_1c.png)
+
 Nothing has been found in the ROM which uses this slot. This could be a dead entry, or it could be meant for the final win check. If this position was used then the condition could be as simple as `LDY #$15 / JSR $0:AF7F / BCS fail` (carry is clear when the player is on the spot), fitting in the same space as the position check the Carnival code uses.
 ### Handler code
 Assuming the developers reused the respawn template and copy code directly from the Carnival code, along with the "check if on spot" slot, the handler code would be:
@@ -513,11 +530,13 @@ $06D2  BCC $06F5            ; not yet -> +$50's shared RTS
 Given that both teleporters and item usage relies on a button combo to trigger the interaction it is possible this handler is meant to have a check for a specific button combination (like down+A or down+B to fit with the conventions of the game). This sort of check would require more budget in the handler which is not available as-is. If the copy code is not identical to the Carnival code, or the Other World doesn't use the respawn template at all, this could free up some bytes from the budget for this handler, allowing for more logic. 
 
 ---
-## `+$40` handler - 16 bytes
+## `+$40` Handler - 16 bytes
 This handler is for map `$1A`. A quick look through the level shows another teleporter like in map `$15`. Reviewing the teleporter presets table again, slot 5 has a destination map in `$1A`, with a trigger location again lining up with the teleporter sprite at the far left of map `$1A`. This points to a minimal handler of:  `LDX #$05 / JMP $80B4`. This is only 5 bytes, but unlike the `+$05` handler, this handler is 16 bytes, raising a question about the remaining 11 bytes.
 ### The spring object
 One potentially broken puzzle/challenge in the world involves a spring object. Map `$19` has two related object entries of type `$86` and `$87`. The second, type `$87`, spawns in the middle of the map (column `$30`) directly below the tall wall that the player cannot jump over normally. 
+
 ![map_19_wall.png](images/map_19_wall.png)
+
 When this object is present the player can jump on it to be launched higher into the air and move past the wall. This spring functions very similarly to the one found on map `$26`, just with a lower launch height. Map `$19` uses a stronger gravity value of `$D7 = $32` vs map `$26`'s value of `$19`, resulting in the player being launched higher on map `$26`. The spring on map `$26` only appears after the player hits the spring in map `$29` causing it to fall off screen.
 
 If the player gets to map `$19` and world 4 has been completed as normal, it is found that the spring is already in place in the middle of the map. It is also found that nothing spawns where the first object, type `$86` should be. 
@@ -609,7 +628,7 @@ STA $0487              ; yes -> clear spring
 This comes out to only 15 bytes, leaving one extra byte unused, which doesn't seem correct. Note that `EOR #$0C` could be used in place of the `CMP` to set the Z flag in the same way for the following `BNE`, but `CMP` is the more common way to do this.
 
 The `STA $0487` is 3 bytes, so another possible encoding is to rely on the 5 still being in the X register: 
-``` asm
+```asm
 STA $0482,X      ; $0482 + $05 = $0487
 ```
 
@@ -707,6 +726,7 @@ This function has a table of preset min and max position values:
 | 6        | `$00–$05`       | map `$22`             |
 | 7        | `$23–$3A`       | map `$22`             |
 | 8        | `$00–$05`       | map `$0C`             |
+
 In the game code only slot 1 is used by more than one map, and both of those maps are in the Carnival world. All other slots are used by a single map. Slots 6 and 8 have a range of 0-5 which is reasonable for the position of the teleporter on map `$1A`. Either of these slots could be used to check the player's position and conditionally trigger the flag reset. A benefit of this code is that it comes out to 11 bytes, so adding the 5 bytes for the transporter brings it to exactly 16 bytes.
 
 Since this logic is self contained, the 5 bytes for the teleporter code be either before this logic or after it and still function correctly. The `JSR` for that function could also potentially be changed to a tail-call `JMP`.
@@ -773,7 +793,7 @@ The common idiom in the game code to reset a flag like this is to set it to 0 ex
 The jump to the teleport code could be a `JSR` or `JMP` depending on how the code is structured, possibly relying on a fall-through. This handler could also rely on a jump to the next hander which is assumed to be `RTS`.
 
 ---
-## `+$50` handler - 1 byte
+## `+$50` Handler - 1 byte
 This handler is meant for map `$19`. At a single byte this handler is very space constrained. There are a few possible options of what could be going on here:
 - This handler jumps somewhere else for its logic. This doesn't work because any branch or jump requires a minimum of 2 bytes.
 - The handler falls through to the next bytes, or the opcode starting at `+$50` uses the next bytes. The two bytes after this handler are used for the checksum of the block, and thus are unlikely to come out as sane assembly. The developers would either need to get lucky to have something useful, or tweak the full data block to result in a useful value ending up at that position.
@@ -804,7 +824,9 @@ It is most likely that this handler is a single byte instruction. There are a fe
 | `$2A`  | `ROL`       | Shifts A left, C -> LSB, MSB -> C  |
 | `$4A`  | `LSR`       | Shifts A right, LSB -> C           |
 | `$6A`  | `ROR`       | Shifts A right, C -> MSB, LSB -> C |
+
 All of these simple change a value in either the A, X, or Y register, or change a flag value. All of these would naturally fall through and treat byte `$51` as an opcode.
+
 ### Stack manipulation
 | Opcode | Instruction | Description                          |
 | ------ | ----------- | ------------------------------------ |
@@ -813,12 +835,16 @@ All of these simple change a value in either the A, X, or Y register, or change 
 | `$68`  | `PLA`       | Pulls a value from the stack into A  |
 | `$08`  | `PHP`       | Pushes processor flags to the stack  |
 | `$28`  | `PLP`       | Pulls processor flags from the stack |
+
 Every opcode in this section would change the stack pointer which likely would corrupt the stack state when/if this handler returned control back to the main loop. These all also would fall through and treat byte `$51` as an opcode.
+
 ### NOP
 | Opcode | Instruction | Description |
 | ------ | ----------- | ----------- |
 | `$EA`  | `NOP`       | No-op       |
+
 While this is a valid instruction it would be an odd choice for this handler since it would just fall through to `$51`.
+
 ### Control flow/system opcodes
 | Opcode | Instruction | Description                                                                     |
 | ------ | ----------- | ------------------------------------------------------------------------------- |
@@ -829,6 +855,7 @@ While this is a valid instruction it would be an odd choice for this handler sin
 | `$78`  | `SEI`       | Sets the I flag (disables IRQs)                                                 |
 | `$D8`  | `CLD`       | Disables BCD mode                                                               |
 | `$F8`  | `SED`       | Enables BCD mode                                                                |
+
 `BRK` is an uncommon instruction to use, and given that the `IRQ` vector essentially just runs `RTI`, this instruction would just return control back to `$52`.
 
 `RTI` wouldn't make sense in this context. This instruction relies on the processor flags and previous PC having already been pushed to the stack by the system. Running RTI outside of that context would have odd side effects.
