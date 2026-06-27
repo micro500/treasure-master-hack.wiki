@@ -737,6 +737,7 @@ All the options above lean on either the teleport event or the map geometry to m
 Ram address `$003F` is a possible location for this guard flag. This address is set to `$FF` at game initialization and is nearly untouched throughout the game. The Carnival world uses it as a flag to indicate if it has run the world setup yet, and then resets it to `$00`. However if the Carnival code is not run then this address will remain at `$FF` for the entirety of the Other World. Another benefit of this address is that is in zero page which allows for shorter instructions and can better fit into this byte constrained handler
 
 A few encodings to do this (which end up at 16 bytes):
+
 **Carnival-style `CPX` guard** 
 `LDX #$05` doubles as the teleporter slot and the guard marker, mirroring the Carnival prefix exactly:
 ```asm
