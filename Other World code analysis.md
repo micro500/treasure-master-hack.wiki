@@ -232,7 +232,7 @@ $0:8122  RTS                      ; every "no match" branch lands here
 This function checks if the player is in a specific location and is pressing the Down+A button combination. If so it triggers a teleport. This function uses a collection of tables for the 7 preset teleporter locations, with the X register being an arbitrary value used to index into those tables.
 
 The seven tables are:
- - Destination map `$0:815F
+ - Destination map `$0:815F`
  - Destination screen `$0:816D`
  - Trigger screen `$0:8143`
  - x-ref `$0:814A`
